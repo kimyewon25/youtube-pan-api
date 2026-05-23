@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: youtube-pan-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: MAX_COMMENTS
+        value: 200
+      - key: PYTHONUNBUFFERED
+        value: "1"
