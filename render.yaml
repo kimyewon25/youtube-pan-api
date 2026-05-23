@@ -6,6 +6,6 @@ services:
     healthCheckPath: /health
     envVars:
       - key: MAX_COMMENTS
-        value: 200
+        value: 50
       - key: PYTHONUNBUFFERED
         value: "1"

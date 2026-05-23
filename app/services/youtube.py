@@ -24,6 +24,16 @@ def fetch_video_info(video_id: str) -> VideoInfo:
 
 
 def fetch_comments(video_id: str, max_comments: int) -> list[str]:
+    if settings.youtube_api_key:
+        try:
+            return _fetch_comments_api(video_id, max_comments)
+        except Exception as exc:
+            logger.warning("YouTube Data API 댓글 수집 실패, scraper로 대체: %s", exc)
+
+    return _fetch_comments_scraper(video_id, max_comments)
+
+
+def _fetch_comments_scraper(video_id: str, max_comments: int) -> list[str]:
     url = f"https://www.youtube.com/watch?v={video_id}"
     comments: list[str] = []
 
@@ -43,6 +53,47 @@ def fetch_comments(video_id: str, max_comments: int) -> list[str]:
         raise ValueError("수집된 댓글이 없습니다. 댓글이 비활성화되었거나 접근할 수 없습니다.")
 
     return comments
+
+
+def _fetch_comments_api(video_id: str, max_comments: int) -> list[str]:
+    try:
+        from googleapiclient.discovery import build
+    except ImportError as exc:
+        raise ValueError("google-api-python-client 패키지가 필요합니다.") from exc
+
+    youtube = build("youtube", "v3", developerKey=settings.youtube_api_key)
+    comments: list[str] = []
+    next_page_token: str | None = None
+
+    while len(comments) < max_comments:
+        response = youtube.commentThreads().list(
+            part="snippet",
+            videoId=video_id,
+            maxResults=min(100, max_comments - len(comments)),
+            order="relevance",
+            pageToken=next_page_token,
+            textFormat="plainText",
+        ).execute()
+
+        for item in response.get("items", []):
+            text = (
+                item.get("snippet", {})
+                .get("topLevelComment", {})
+                .get("snippet", {})
+                .get("textDisplay", "")
+                .strip()
+            )
+            if text:
+                comments.append(text)
+
+        next_page_token = response.get("nextPageToken")
+        if not next_page_token:
+            break
+
+    if not comments:
+        raise ValueError("수집된 댓글이 없습니다. 댓글이 비활성화되었거나 접근할 수 없습니다.")
+
+    return comments[:max_comments]
 
 
 def _fetch_video_info_api(video_id: str) -> VideoInfo:
